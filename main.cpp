@@ -58,7 +58,7 @@ float fPrime(float x) {
 
 Vector2 Bezier(const Vector2& p0, const Vector2& p1, const Vector2& p2, float t) {
 	// Quadratic Bezier formula: B(t) = (1-t)^2 * P0 + 2(1-t)t * P1 + t^2 * P2
-	float u = 1.0f - t;
+	float u = 1.0f - t;	
 	return u * u * p0 + 2 * u * t * p1 + t * t * p2;
 }
 
@@ -86,11 +86,20 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 	char preKeys[256] = {0};
 	
 	float t = 0.0f;
+	float t2 = 0.f;
 	Vector2 position = { 0.0f, 0.0f };
+	Vector2 position2 = { 0.0f, 0.0f };
+
+	Vector2 prevPosition = { 0.0f, 0.0f };
+	Vector2 prevPosition2 = { 0.0f, 0.0f };
 
 	Vector2 p0 = { 200.0f, 570.0f };
 	Vector2 p1 = { 800.f, 70.f };
 	Vector2 p2 = { 1080.f, 570.f };
+
+	float speed = 350.f;
+
+	float timer = 0.f;
 
 	// ウィンドウの×ボタンが押されるまでループ
 	while (Novice::ProcessMessage() == 0) {
@@ -104,9 +113,33 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 		///
 		/// ↓更新処理ここから
 		///
+				
+		float deltaTime = 1.0f / 60.0f; // Assuming a fixed time step for simplicity
 
+		timer += deltaTime;
+		if (timer > 3.0f) {
+			timer = timer - 3.0f; // Reset t to loop the animation
+		}
+
+		// carA
+		prevPosition = position;
 		position = Bezier(p0, p1, p2, t);
 		Vector2 forward = BezierDerivative(p0, p1, p2, t);
+
+		t += deltaTime / 3.f;
+		if (t > 1.0f) {
+			t = t - 1.0f; // Reset t to loop the animation
+		}
+
+		// carB
+		prevPosition2 = position2;
+		position2 = Bezier(p0, p1, p2, t2);
+		Vector2 forward2 = BezierDerivative(p0, p1, p2, t2);
+
+		t2 += speed * deltaTime / forward2.Length();
+		if (t2 > 1.0f) {
+			t2 = t2 -1.f; // Reset t to loop the animation
+		}		
 
 		///
 		/// ↑更新処理ここまで
@@ -117,26 +150,43 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 		///
 		float segmentCount = 20.0f;
 		float step = 1.0f / segmentCount;
-		for (float x = step; x <= 1.0f; x += step) {
+		for (float x = step; x <= 1.f + step; x += step) {
 			Vector2 p11 = Bezier(p0, p1, p2, x - step);
 			Vector2 p22 = Bezier(p0, p1, p2, x);
 			Novice::DrawLine((int)p11.x, (int)p11.y, (int)p22.x, (int)p22.y, WHITE);
 		}
 
+		// carA
 		Vector2 start = { position.x , position.y  };
-
 		Vector2 normalizedForward = Vector2::Normalized(forward);
-		Vector2 end = { position.x + normalizedForward.x * 80.f, position.y + normalizedForward.y * 80.f };
+		Vector2 end = { position.x + normalizedForward.x * 20.f, position.y + normalizedForward.y * 20.f };
+		Vector2 PerpendicularDirection = { -normalizedForward.y, normalizedForward.x };
 
-		Novice::DrawEllipse((int)start.x, (int)start.y, 8, 8, 0.0f, RED, kFillModeSolid);
-		Novice::DrawLine((int)start.x, (int)start.y, (int)end.x, (int)end.y, RED);
+		Novice::DrawTriangle((int)end.x, (int)end.y,
+			(int)(start.x + PerpendicularDirection.x * 8.f), (int)(start.y + PerpendicularDirection.y * 8.f),
+			(int)(start.x - PerpendicularDirection.x * 8.f), (int)(start.y - PerpendicularDirection.y * 8.f),
+			0xFF8800FF, kFillModeSolid);
+
+		// carB
+		Vector2 start2 = { position2.x , position2.y };
+		Vector2 normalizedForward2 = Vector2::Normalized(forward2);
+		Vector2 end2 = { position2.x + normalizedForward2.x * 20.f, position2.y + normalizedForward2.y * 20.f };
+		Vector2 PerpendicularDirection2 = { -normalizedForward2.y, normalizedForward2.x };
+
+		Novice::DrawTriangle((int)end2.x, (int)end2.y,
+			(int)(start2.x + PerpendicularDirection2.x * 8.f), (int)(start2.y + PerpendicularDirection2.y * 8.f),
+			(int)(start2.x - PerpendicularDirection2.x * 8.f), (int)(start2.y - PerpendicularDirection2.y * 8.f),
+			GREEN, kFillModeSolid);
 
 		ImGui::Begin("jump");
-		ImGui::SliderFloat("t", &t, 0.0f, 1.0f);
-		ImGui::SliderFloat("p1", &p1.x, 400.0f, 880.0f);
-		ImGui::SliderFloat("p2", &p1.y, 20.0f, 570.0f);
-		ImGui::Text("B(t): (%.3f, %.3f)", position.x, position.y);
-		ImGui::Text("B'(t): (%.3f, %.3f)", forward.x, forward.y);
+		ImGui::SliderFloat("speed", &speed, 100.0f, 800.0f);	
+		ImGui::Text("3s timer: %1.1f s", timer);
+		ImGui::Separator();
+		ImGui::Text("Car A t: %.3f", t);
+		ImGui::Text("\t measured speed: %3.1f px/s", (position - prevPosition).Length()/deltaTime); 
+		ImGui::Text("Car B t: %.3f", t2);
+		ImGui::Text("\t |B`(t)|: %3.1f px/s", (forward2).Length());
+		ImGui::Text("\t measured speed: %3.1f px/s", (position2 - prevPosition2).Length() / deltaTime);
 		ImGui::End();	
 
 		///
