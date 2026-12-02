@@ -24,6 +24,10 @@ struct Vector2 {
 		return Vector2{ v.x / length, v.y / length };
 	}
 
+	float Length() const {
+		return std::sqrt(x * x + y * y);
+	}
+
 };
 Vector2 operator*(float scalar, const Vector2& v) {
 	return Vector2{ v.x * scalar, v.y * scalar };
