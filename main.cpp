@@ -8,6 +8,7 @@
 #include "Quaternion.hpp"
 
 #include <string>
+#include <vector>
 
 const char kWindowTitle[] = "LC1B_35_リョウ_ケン_ホウ";
 
@@ -75,6 +76,101 @@ int worldToScreenY(float worldY) {
 	return static_cast<int>(-worldY * 240.0f + 600.0f);
 }
 
+struct KeyframeVector3{
+	Vector3 position;
+	float time;
+};
+
+struct KeyframeQuaternion{
+	Quaternion rotation;
+	float time;
+};
+
+float lerp(float a, float b, float t) {
+	return a + (b - a) * t;
+}
+
+Vector3 lerp(const Vector3& a, const Vector3& b, float t) {
+	return Vector3::Add(Vector3::Multiply(1.0f - t, a), Vector3::Multiply(t, b));
+}
+
+Quaternion slerp(const Quaternion& a, const Quaternion& b, float t) {
+	float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+	Quaternion bCopy = b;
+	if (dot < 0.0f) {
+		bCopy.x = -bCopy.x;
+		bCopy.y = -bCopy.y;
+		bCopy.z = -bCopy.z;
+		bCopy.w = -bCopy.w;
+		dot = -dot;
+	}
+	const float DOT_THRESHOLD = 0.9995f;
+	if (dot > DOT_THRESHOLD) {
+		return Quaternion(
+			lerp(a.x, bCopy.x, t),
+			lerp(a.y, bCopy.y, t),
+			lerp(a.z, bCopy.z, t),
+			lerp(a.w, bCopy.w, t)
+		).Normalized();
+	}
+	float theta_0 = acos(dot);
+	float theta = theta_0 * t;
+	float sin_theta = sin(theta);
+	float sin_theta_0 = sin(theta_0);
+	float s0 = cos(theta) - dot * sin_theta / sin_theta_0;
+	float s1 = sin_theta / sin_theta_0;
+	return Quaternion(
+		s0 * a.x + s1 * bCopy.x,
+		s0 * a.y + s1 * bCopy.y,
+		s0 * a.z + s1 * bCopy.z,
+		s0 * a.w + s1 * bCopy.w
+	).Normalized();
+}
+
+Vector3 CalculateValue(const std::vector<KeyframeVector3>& keyframes, float time) {
+	if (keyframes.empty()) {
+		return Vector3(0.0f, 0.0f, 0.0f);
+	}
+	if (time <= keyframes.front().time) {
+		return keyframes.front().position;
+	}
+	if (time >= keyframes.back().time) {
+		return keyframes.back().position;
+	}
+	for (size_t i = 0; i < keyframes.size() - 1; ++i) {
+		const KeyframeVector3& kf1 = keyframes[i];
+		const KeyframeVector3& kf2 = keyframes[i + 1];
+		if (time >= kf1.time && time <= kf2.time) {
+			float t = (time - kf1.time) / (kf2.time - kf1.time);
+			return lerp(kf1.position, kf2.position, t);
+		}
+	}
+	return Vector3(0.0f, 0.0f, 0.0f);
+}
+
+Quaternion CalculateValue(const std::vector<KeyframeQuaternion>& keyframes, float time) {
+	if (keyframes.empty()) {
+		return Quaternion(0.0f, 0.0f, 0.0f, 1.0f);
+	}
+	if (time <= keyframes.front().time) {
+		return keyframes.front().rotation;
+	}
+	if (time >= keyframes.back().time) {
+		return keyframes.back().rotation;
+	}
+	for (size_t i = 0; i < keyframes.size() - 1; ++i) {
+		const KeyframeQuaternion& kf1 = keyframes[i];
+		const KeyframeQuaternion& kf2 = keyframes[i + 1];
+		if (time >= kf1.time && time <= kf2.time) {
+			float t = (time - kf1.time) / (kf2.time - kf1.time);
+			return slerp(kf1.rotation, kf2.rotation, t);
+		}
+	}
+	return Quaternion(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+
+
 // Windowsアプリでのエントリーポイント(main関数)
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 
@@ -84,22 +180,29 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 	// キー入力結果を受け取る箱
 	char keys[256] = {0};
 	char preKeys[256] = {0};
-	
-	float t = 0.0f;
-	float t2 = 0.f;
-	Vector2 position = { 0.0f, 0.0f };
-	Vector2 position2 = { 0.0f, 0.0f };
 
-	Vector2 prevPosition = { 0.0f, 0.0f };
-	Vector2 prevPosition2 = { 0.0f, 0.0f };
+	std::vector<KeyframeVector3> keyframesPosition = {
+		{ Vector3(-1.0f, 0.0f, 0.0f), 0.0f },
+		{ Vector3(1.0f, 1.0f, 0.0f), 1.5f },
+		{ Vector3(2.0f, 0.0f, 0.0f), 2.5f },
+		{ Vector3(-1.0f, 0.0f, 0.0f), 3.0f }
+	};
 
-	Vector2 p0 = { 200.0f, 570.0f };
-	Vector2 p1 = { 800.f, 70.f };
-	Vector2 p2 = { 1080.f, 570.f };
+	std::vector<KeyframeQuaternion> keyframesRotation = {
+		{ Quaternion(0.0f, 0.0f, 0.0f, 1.0f), 0.0f },
+		{ Quaternion(0.0f, 1.0f, 0.0f, 1.0f).Normalized(), 1.5f },
+		{ Quaternion(2.0f, 2.0f, 2.0f, 2.0f).Normalized(), 3.0f }
+	};
 
-	float speed = 350.f;
+	Vector3 currentPosition = keyframesPosition[0].position;
+	Quaternion currentRotation = keyframesRotation[0].rotation;
 
-	float timer = 0.f;
+	float timer = 0.0f;
+	float deltaTime = 1.0f / 60.0f;
+	float duration = keyframesPosition.back().time;
+
+	bool isPlaying = true;
+	bool isLooping = true;
 
 	// ウィンドウの×ボタンが押されるまでループ
 	while (Novice::ProcessMessage() == 0) {
@@ -113,33 +216,22 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 		///
 		/// ↓更新処理ここから
 		///
-				
-		float deltaTime = 1.0f / 60.0f; // Assuming a fixed time step for simplicity
+		
+		if (isPlaying) {
+			if (isLooping) {
+				timer = std::fmod(timer + deltaTime, duration);
+			} else {
+				timer += deltaTime;
+				if (timer > duration) {
+					timer = duration;
+					isPlaying = false;
+				}
+			}			
 
-		timer += deltaTime;
-		if (timer > 3.0f) {
-			timer = timer - 3.0f; // Reset t to loop the animation
+			currentPosition = CalculateValue(keyframesPosition, timer);
+			currentRotation = CalculateValue(keyframesRotation, timer);
 		}
-
-		// carA
-		prevPosition = position;
-		position = Bezier(p0, p1, p2, t);
-		Vector2 forward = BezierDerivative(p0, p1, p2, t);
-
-		t += deltaTime / 3.f;
-		if (t > 1.0f) {
-			t = t - 1.0f; // Reset t to loop the animation
-		}
-
-		// carB
-		prevPosition2 = position2;
-		position2 = Bezier(p0, p1, p2, t2);
-		Vector2 forward2 = BezierDerivative(p0, p1, p2, t2);
-
-		t2 += speed * deltaTime / forward2.Length();
-		if (t2 > 1.0f) {
-			t2 = t2 -1.f; // Reset t to loop the animation
-		}		
+		
 
 		///
 		/// ↑更新処理ここまで
@@ -148,46 +240,29 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 		///
 		/// ↓描画処理ここから
 		///
-		float segmentCount = 20.0f;
-		float step = 1.0f / segmentCount;
-		for (float x = step; x <= 1.f + step; x += step) {
-			Vector2 p11 = Bezier(p0, p1, p2, x - step);
-			Vector2 p22 = Bezier(p0, p1, p2, x);
-			Novice::DrawLine((int)p11.x, (int)p11.y, (int)p22.x, (int)p22.y, WHITE);
-		}
-
-		// carA
-		Vector2 start = { position.x , position.y  };
-		Vector2 normalizedForward = Vector2::Normalized(forward);
-		Vector2 end = { position.x + normalizedForward.x * 20.f, position.y + normalizedForward.y * 20.f };
-		Vector2 PerpendicularDirection = { -normalizedForward.y, normalizedForward.x };
-
-		Novice::DrawTriangle((int)end.x, (int)end.y,
-			(int)(start.x + PerpendicularDirection.x * 8.f), (int)(start.y + PerpendicularDirection.y * 8.f),
-			(int)(start.x - PerpendicularDirection.x * 8.f), (int)(start.y - PerpendicularDirection.y * 8.f),
-			0xFF8800FF, kFillModeSolid);
-
-		// carB
-		Vector2 start2 = { position2.x , position2.y };
-		Vector2 normalizedForward2 = Vector2::Normalized(forward2);
-		Vector2 end2 = { position2.x + normalizedForward2.x * 20.f, position2.y + normalizedForward2.y * 20.f };
-		Vector2 PerpendicularDirection2 = { -normalizedForward2.y, normalizedForward2.x };
-
-		Novice::DrawTriangle((int)end2.x, (int)end2.y,
-			(int)(start2.x + PerpendicularDirection2.x * 8.f), (int)(start2.y + PerpendicularDirection2.y * 8.f),
-			(int)(start2.x - PerpendicularDirection2.x * 8.f), (int)(start2.y - PerpendicularDirection2.y * 8.f),
-			GREEN, kFillModeSolid);
+		
 
 		ImGui::Begin("jump");
-		ImGui::SliderFloat("speed", &speed, 100.0f, 800.0f);	
-		ImGui::Text("3s timer: %1.1f s", timer);
+		if (ImGui::Button(isPlaying ? "Pause" : "Play")) {
+			isPlaying = !isPlaying;
+			if (isPlaying) timer = 0.0f;
+		}
+		ImGui::SameLine();
+		ImGui::Checkbox("Loop", &isLooping);
+		ImGui::SliderFloat("speed", &timer, 0.0f, 3.0f);	
 		ImGui::Separator();
-		ImGui::Text("Car A t: %.3f", t);
-		ImGui::Text("\t measured speed: %3.1f px/s", (position - prevPosition).Length()/deltaTime); 
-		ImGui::Text("Car B t: %.3f", t2);
-		ImGui::Text("\t |B`(t)|: %3.1f px/s", (forward2).Length());
-		ImGui::Text("\t measured speed: %3.1f px/s", (position2 - prevPosition2).Length() / deltaTime);
-		ImGui::End();	
+		ImGui::Text("Translation: (%.3f, %.3f, %.3f)", currentPosition.x, currentPosition.y, currentPosition.z);
+		ImGui::Text("Rotation: (%.3f, %.3f, %.3f, %.3f)", currentRotation.x, currentRotation.y, currentRotation.z, currentRotation.w);
+		ImGui::End();			
+		
+		Vector3 previousPosition = keyframesPosition.begin()->position;
+		for(auto& kf : keyframesPosition) {
+			Novice::DrawEllipse(worldToScreenX(kf.position.x), worldToScreenY(kf.position.y), 5, 5, 0.0f, 0xFFFFFFFF, kFillModeSolid);
+			Novice::DrawLine(worldToScreenX(previousPosition.x), worldToScreenY(previousPosition.y), worldToScreenX(kf.position.x), worldToScreenY(kf.position.y), 0xFFFFFFFF);
+			previousPosition = kf.position;
+		}
+
+		Novice::DrawBox(worldToScreenX(currentPosition.x) - 25, worldToScreenY(currentPosition.y) - 25, 50, 50, 0.0f, 0xAAAAF0FF, kFillModeSolid);
 
 		///
 		/// ↑描画処理ここまで
