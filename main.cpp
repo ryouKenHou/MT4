@@ -245,7 +245,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 		ImGui::Begin("jump");
 		if (ImGui::Button(isPlaying ? "Pause" : "Play")) {
 			isPlaying = !isPlaying;
-			if (isPlaying) timer = 0.0f;
+			if (isPlaying && timer >= duration) timer = 0.0f;
 		}
 		ImGui::SameLine();
 		ImGui::Checkbox("Loop", &isLooping);
